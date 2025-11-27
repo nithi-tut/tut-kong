@@ -1,0 +1,186 @@
+# -----------------------------------------------------------------------------
+# Kong parameters
+# -----------------------------------------------------------------------------
+image:
+  repository: kong/kong-gateway
+  tag: "3.9"
+
+env:
+  prefix: /kong_prefix/
+  database: "postgres"
+  pg_host: tutelar-production-kong-db.ctk80k6oc9pj.ap-south-1.rds.amazonaws.com
+  pg_port: 5432
+  pg_user: kong
+  pg_password: mgU14c56w3Enzn9c
+  pg_database: kong
+  pg_ssl: "on"
+  pg_ssl_verify: "off" 
+  HEADERS: "off"
+
+admin:
+  enabled: true
+  type: NodePort #LoadBalancer
+
+  http:
+    enabled: true
+    servicePort: 8001
+    containerPort: 8001
+    parameters: []
+
+  tls:
+    enabled: true
+    servicePort: 8444
+    containerPort: 8444
+    parameters:
+    - http2
+
+proxy:
+  enabled: true
+  type: NodePort #LoadBalancer
+  annotations: {}
+
+  http:
+    enabled: true
+    servicePort: 80
+    containerPort: 8000
+    nodePort: 32080
+    parameters: []
+
+  tls:
+    enabled: true
+    servicePort: 443
+    containerPort: 8443
+    # Set a target port for the TLS port in proxy service
+    overrideServiceTargetPort: 8000
+    # Set a nodePort which is available if service type is NodePort
+    nodePort: 32443
+    parameters:
+    - http2
+
+#  stream: {}
+
+  ingress:
+    enabled: true
+    ingressClassName: alb
+    hostname: prodsecctrl.tutelar.io
+    annotations:
+      alb.ingress.kubernetes.io/load-balancer-name: kong-proxy-ingress
+      alb.ingress.kubernetes.io/tags: Name=kong-proxy-ingress, Environment=production
+      alb.ingress.kubernetes.io/subnets: subnet-0b05369806f81207c,subnet-0a70d0ffdc0e24b88,subnet-0754b56f9ffda43ea
+      alb.ingress.kubernetes.io/target-type: instance
+      alb.ingress.kubernetes.io/scheme: internet-facing
+      #alb.ingress.kubernetes.io/security-groups: sg-07103a0b9e542b0a0
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]' #'[{"HTTP": 80}]'
+      alb.ingress.kubernetes.io/ssl-redirect: '443'
+      alb.ingress.kubernetes.io/certificate-arn: "arn:aws:acm:ap-south-1:905418223941:certificate/ff62b00b-7320-4a40-8e22-570a70ed00e4"
+    labels: {}
+    # Ingress hostname
+    path: /
+    pathType: Prefix
+    backend:
+      service:
+        name: kong-kong-proxy
+        port:
+          number: 80
+
+  externalIPs: []
+
+status:
+  enabled: true
+  http:
+    enabled: true
+    containerPort: 8100
+
+readinessProbe:
+  httpGet:
+    path: "/status/ready"
+    port: status
+    scheme: HTTP
+  initialDelaySeconds: 10
+  periodSeconds: 5
+
+livenessProbe:
+  httpGet:
+    path: "/status"
+    port: status
+    scheme: HTTP
+  initialDelaySeconds: 10
+  periodSeconds: 5
+
+lifecycle:
+  preStop:
+    exec:
+      # kong quit has a default timeout of 10 seconds, and a default wait of 0 seconds.
+      # Note: together they should be less than the terminationGracePeriodSeconds setting below.
+      command:
+        - kong
+        - quit
+        - '--wait=15'
+
+resources:
+  requests:
+    memory: "756Mi"
+    cpu: "100m"
+  limits:
+    memory: "1024Mi"
+    cpu: "300m"
+
+tolerations:
+  - effect: NoSchedule
+    key: gateway
+    operator: Equal
+    value: "true"
+
+# It has no effect when autoscaling.enabled is set to true
+replicaCount: 3
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 11
+  behavior: {}
+  ## targetCPUUtilizationPercentage only used if the cluster doesn't support autoscaling/v2 or autoscaling/v2beta
+  targetCPUUtilizationPercentage:
+  ## Otherwise for clusters that do support autoscaling/v2 or autoscaling/v2beta, use metrics
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 75
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 75
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: "50%"
+
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: "100%"
+    maxUnavailable: "0%"
+
+# -----------------------------------------------------------------------------
+# Ingress Controller parameters
+# -----------------------------------------------------------------------------
+ingressController:
+  enabled: true
+  image:
+    repository: kong/kubernetes-ingress-controller
+    tag: "3.4"
+
+  admissionWebhook:
+    enabled: false
+
+  resources:
+     requests:
+       memory: "756Mi"
+       cpu: "100m"
+     limits:
+       memory: "1024Mi"
+       cpu: "300m"

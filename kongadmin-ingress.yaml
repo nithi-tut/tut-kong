@@ -1,0 +1,27 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kong-admin-ingress
+  namespace: kong
+  annotations:
+      alb.ingress.kubernetes.io/load-balancer-name: kong-admin-ingress
+      alb.ingress.kubernetes.io/tags: Name=kong-admin-ingress, Environment=production
+      alb.ingress.kubernetes.io/subnets: subnet-0b05369806f81207c,subnet-0a70d0ffdc0e24b88,subnet-0754b56f9ffda43ea
+      alb.ingress.kubernetes.io/target-type: instance
+      alb.ingress.kubernetes.io/scheme: internet-facing
+      #alb.ingress.kubernetes.io/inbound-cidrs: '49.249.62.198/32,49.207.180.255/32'
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 8001}]' #'[{"HTTP": 80}, {"HTTPS": 443}]'
+      #alb.ingress.kubernetes.io/ssl-redirect: '443'
+      #alb.ingress.kubernetes.io/certificate-arn: "arn:aws:acm:ap-south-2:905418223941:certificate/824f87e5-cabe-4ee3-9276-4c5457ae65af"
+spec:
+  ingressClassName: alb
+  rules:
+  - http:
+      paths:
+      - path: / 
+        pathType: Prefix
+        backend:
+          service:
+            name: kong-kong-admin 
+            port:
+              number: 8001
